@@ -47,6 +47,7 @@ android {
       signingConfig = signingConfigs.getByName("debugConfig")
     }
   }
+
   compileOptions {
     sourceCompatibility = JavaVersion.VERSION_11
     targetCompatibility = JavaVersion.VERSION_11
@@ -119,3 +120,11 @@ dependencies {
   "ksp"(libs.androidx.room.compiler)
   "ksp"(libs.moshi.kotlin.codegen)
 }
+
+(project.extensions.getByName("android") as? com.android.build.gradle.AppExtension)?.applicationVariants?.all {
+  outputs.all {
+    val output = this as? com.android.build.gradle.internal.api.ApkVariantOutputImpl
+    output?.outputFileName = "aifanyi.apk"
+  }
+}
+

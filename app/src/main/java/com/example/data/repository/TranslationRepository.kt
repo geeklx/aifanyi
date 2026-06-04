@@ -6,11 +6,14 @@ import com.example.data.network.Content
 import com.example.data.network.GeminiRequest
 import com.example.data.network.GenerationConfig
 import com.example.data.network.Part
+import com.example.data.network.InlineData
 import com.example.data.network.RetrofitClient
 import com.example.data.network.TranslationResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
+import java.io.File
+import android.util.Base64
 
 class TranslationRepository(private val translationDao: TranslationDao) {
 
@@ -117,5 +120,38 @@ class TranslationRepository(private val translationDao: TranslationDao) {
             translation = responseText,
             explanation = ""
         )
+    }
+
+    suspend fun transcribeAudio(
+        apiKey: String,
+        audioFile: File,
+        prompt: String
+    ): String = withContext(Dispatchers.IO) {
+        if (!audioFile.exists() || audioFile.length() == 0L) {
+            throw Exception("音频录制文件不存在或大小为")
+        }
+        val bytes = audioFile.readBytes()
+        val base64String = Base64.encodeToString(bytes, Base64.NO_WRAP)
+
+        val gRequest = GeminiRequest(
+            contents = listOf(
+                Content(
+                    parts = listOf(
+                        Part(
+                            inlineData = InlineData(
+                                mimeType = "audio/mp4",
+                                data = base64String
+                            )
+                        ),
+                        Part(text = prompt)
+                    )
+                )
+            )
+        )
+
+        val response = RetrofitClient.service.translateText(apiKey, gRequest)
+        val text = response.candidates?.firstOrNull()?.content?.parts?.firstOrNull()?.text
+            ?: throw Exception("未能获得识别结果")
+        text.trim()
     }
 }

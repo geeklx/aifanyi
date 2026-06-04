@@ -10,6 +10,7 @@ import com.example.BuildConfig
 import com.example.data.model.TranslationHistory
 import com.example.data.network.RetrofitClient
 import com.example.data.repository.TranslationRepository
+import java.io.File
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
@@ -33,6 +34,9 @@ class TranslationViewModel(private val repository: TranslationRepository) : View
     var isListeningLeftBilingual by mutableStateOf(false) // Listening status for dialogue mode - Left side (e.g., Chinese)
     var isListeningRightBilingual by mutableStateOf(false) // Listening status for dialogue mode - Right side (e.g., English)
     var currentRmsdB by mutableStateOf(0f)                 // Real-time decibels from voice sensor for wavy animation
+    var isLocalRecordingActive by mutableStateOf(false)
+    var isTranscribingActive by mutableStateOf(false)
+    var onFinishVoiceRecord: (() -> Unit)? = null
 
     // TTS multi-language speech settings (語速 & 音调)
     var ttsRate by mutableStateOf(1.0f) // Speech Speed (语速): 0.5f - 2.0f
@@ -163,6 +167,18 @@ class TranslationViewModel(private val repository: TranslationRepository) : View
                 )
             )
         }
+    }
+
+    suspend fun transcribeAudio(audioFile: File, prompt: String): String {
+        val resolvedKey = customApiKey.trim().ifEmpty {
+            val configKey = BuildConfig.GEMINI_API_KEY
+            if (configKey.isNotEmpty() && configKey != "MY_GEMINI_API_KEY") {
+                configKey
+            } else {
+                defaultUserKey
+            }
+        }
+        return repository.transcribeAudio(resolvedKey, audioFile, prompt)
     }
 }
 
