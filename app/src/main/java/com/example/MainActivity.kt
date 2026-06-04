@@ -238,7 +238,20 @@ class MainActivity : ComponentActivity() {
                         override fun onBufferReceived(buffer: ByteArray?) {}
                         override fun onEndOfSpeech() {}
                         override fun onError(error: Int) {
-                            fallbackLauncher()
+                            if (error == SpeechRecognizer.ERROR_CLIENT ||
+                                error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) {
+                                fallbackLauncher()
+                            } else {
+                                val errorDetail = when (error) {
+                                    SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "未检测到说话声音"
+                                    SpeechRecognizer.ERROR_NO_MATCH -> "没听清您刚才说什么，请重试"
+                                    SpeechRecognizer.ERROR_AUDIO -> "麦克风录音异常"
+                                    SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "网络或连线异常"
+                                    SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "语音辨识正在重置"
+                                    else -> "无法采集声音 (错误码 $error)"
+                                }
+                                onError(errorDetail)
+                            }
                         }
                         override fun onResults(results: Bundle?) {
                             val matches = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
@@ -377,10 +390,7 @@ fun TranslationAppScreen(
             },
             { errorMsg ->
                 isRecordingStandard = false
-                triggerFallbackVoiceCapture(mappedLangCode) { text ->
-                    viewModel.sourceText = text
-                    viewModel.translate()
-                }
+                Toast.makeText(context, errorMsg, Toast.LENGTH_SHORT).show()
             },
             { rmsdB ->
                 viewModel.currentRmsdB = rmsdB
@@ -475,23 +485,10 @@ fun TranslationAppScreen(
                     processDialogueVoiceResult(isLeft, recognized)
                 }
             },
-            {
+            { errorMsg ->
                 viewModel.isListeningLeftBilingual = false
                 viewModel.isListeningRightBilingual = false
-                // launch fallback dialogue channel using dynamic callback
-                pendingSpeechCallback = { text ->
-                    processDialogueVoiceResult(isLeft, text)
-                }
-                val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                    putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                    putExtra(RecognizerIntent.EXTRA_LANGUAGE, targetLangCode)
-                    putExtra(RecognizerIntent.EXTRA_PROMPT, "请说话... [中英文双向实时翻译]")
-                }
-                try {
-                    speechDialogLauncher.launch(intent)
-                } catch (e: Exception) {
-                    Toast.makeText(context, "对不起，当前无法开启麦克风", Toast.LENGTH_SHORT).show()
-                }
+                Toast.makeText(context, errorMsg, Toast.LENGTH_SHORT).show()
             },
             { rmsdB ->
                 viewModel.currentRmsdB = rmsdB
@@ -535,7 +532,7 @@ fun TranslationAppScreen(
                 Spacer(modifier = Modifier.width(10.dp))
                 Column {
                     Text(
-                        text = "AIfanyi",
+                        text = "AI同声传译",
                         style = MaterialTheme.typography.titleLarge.copy(
                             fontWeight = FontWeight.Black,
                             letterSpacing = 0.5.sp
@@ -995,7 +992,7 @@ fun TranslationAppScreen(
                                         onClick = {
                                             val shareIntent = Intent(Intent.ACTION_SEND).apply {
                                                 type = "text/plain"
-                                                putExtra(Intent.EXTRA_SUBJECT, "AIfanyi 智能分享")
+                                                putExtra(Intent.EXTRA_SUBJECT, "AI同声传译 智能分享")
                                                 putExtra(Intent.EXTRA_TEXT, "【原文】\n${viewModel.sourceText}\n\n【译文】\n${viewModel.translatedText}")
                                             }
                                             context.startActivity(Intent.createChooser(shareIntent, "导出/分享翻译结果至:"))
@@ -1837,14 +1834,14 @@ fun SpeechListeningDialog(
             modifier = Modifier
                 .fillMaxWidth(0.92f)
                 .wrapContentHeight(),
-            shape = RoundedCornerShape(24.dp),
-            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.98f),
-            tonalElevation = 8.dp,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.18f))
+            shape = RoundedCornerShape(26.dp),
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 10.dp,
+            border = BorderStroke(1.5.dp, SlateDarkBorder)
         ) {
             Column(
                 modifier = Modifier
-                    .padding(24.dp)
+                    .padding(vertical = 26.dp, horizontal = 20.dp)
                     .fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
@@ -1852,7 +1849,7 @@ fun SpeechListeningDialog(
                 Box(
                     modifier = Modifier
                         .background(
-                            MaterialTheme.colorScheme.primary.copy(alpha = 0.1f),
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
                             RoundedCornerShape(50)
                         )
                         .padding(horizontal = 14.dp, vertical = 5.dp)
@@ -1861,56 +1858,67 @@ fun SpeechListeningDialog(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
+                        val blinkAlpha by infiniteTransition.animateFloat(
+                            initialValue = 0.3f,
+                            targetValue = 1.0f,
+                            animationSpec = infiniteRepeatable(
+                                animation = tween(800, easing = LinearEasing),
+                                repeatMode = RepeatMode.Reverse
+                            ),
+                            label = "live_blink"
+                        )
                         Box(
                             modifier = Modifier
-                                .size(6.dp)
+                                .size(7.dp)
+                                .scale(blinkAlpha)
                                 .background(Color(0xFFEF4444), CircleShape)
                         )
                         Text(
-                            text = "LIVE AUDIO",
-                            fontSize = 10.sp,
+                            text = "智能语音引擎 (LIVE AUDIO)",
+                            fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.primary,
-                            letterSpacing = 1.sp
+                            letterSpacing = 0.8.sp
                         )
                     }
                 }
 
-                Spacer(modifier = Modifier.height(20.dp))
+                Spacer(modifier = Modifier.height(24.dp))
 
                 // Pulsating speaker center hub
                 Box(
                     contentAlignment = Alignment.Center,
-                    modifier = Modifier.size(120.dp)
+                    modifier = Modifier.size(130.dp)
                 ) {
-                    val scaleFactor = breatheScale * (1f + rmsRatio * 0.35f)
+                    val glowScale = breatheScale * (1f + rmsRatio * 0.45f)
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .scale(scaleFactor)
+                            .scale(glowScale)
                             .background(
-                                MaterialTheme.colorScheme.primary.copy(alpha = 0.08f * (1f - rmsRatio * 0.4f)),
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.05f * (1f - rmsRatio * 0.5f)),
                                 CircleShape
                             )
                     )
+                    val midScale = breatheScale * (1f + rmsRatio * 0.2f)
                     Box(
                         modifier = Modifier
-                            .size(90.dp)
-                            .scale(breatheScale)
+                            .size(100.dp)
+                            .scale(midScale)
                             .background(
-                                MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
                                 CircleShape
                             )
                     )
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
-                            .size(64.dp)
+                            .size(70.dp)
                             .background(
-                                brush = androidx.compose.ui.graphics.Brush.radialGradient(
+                                brush = androidx.compose.ui.graphics.Brush.linearGradient(
                                     colors = listOf(
                                         MaterialTheme.colorScheme.primary,
-                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.85f)
+                                        MaterialTheme.colorScheme.tertiary.copy(alpha = 0.9f)
                                     )
                                 ),
                                 shape = CircleShape
@@ -1920,67 +1928,85 @@ fun SpeechListeningDialog(
                             imageVector = Icons.Default.Mic,
                             contentDescription = "Mic dynamic visual icon",
                             tint = Color.White,
-                            modifier = Modifier.size(28.dp)
+                            modifier = Modifier.size(30.dp)
                         )
                     }
                 }
 
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(18.dp))
 
                 Text(
                     text = titleText,
-                    fontSize = 17.sp,
+                    fontSize = 18.sp,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface,
                     textAlign = TextAlign.Center
                 )
 
-                Spacer(modifier = Modifier.height(6.dp))
+                Spacer(modifier = Modifier.height(8.dp))
 
                 Text(
                     text = subText,
-                    fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                    fontSize = 13.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
                     textAlign = TextAlign.Center,
-                    lineHeight = 16.sp
+                    lineHeight = 18.sp,
+                    modifier = Modifier.padding(horizontal = 12.dp)
                 )
 
-                Spacer(modifier = Modifier.height(24.dp))
+                Spacer(modifier = Modifier.height(26.dp))
 
                 // Glowing audio frequencies bars
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(54.dp),
-                    contentAlignment = Alignment.Center
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(60.dp),
+                        contentAlignment = Alignment.Center
                     ) {
-                        for (i in 0 until 9) {
-                            val baseHeight = listOf(10.dp, 20.dp, 32.dp, 44.dp, 48.dp, 40.dp, 28.dp, 16.dp, 8.dp)[i]
-                            val periodicValue = Math.sin(flowOffset.toDouble() + i * 0.7).toFloat()
-                            val scaleMultiplier = (0.4f + (periodicValue + 1f) * 0.3f) * (1f + rmsRatio * 2f)
-                            val finalHeight = (baseHeight * scaleMultiplier).coerceIn(4.dp, 52.dp)
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            val waveHeights = listOf(10.dp, 16.dp, 26.dp, 36.dp, 44.dp, 50.dp, 54.dp, 50.dp, 44.dp, 36.dp, 26.dp, 16.dp, 10.dp)
+                            for (i in waveHeights.indices) {
+                                val baseHeight = waveHeights[i]
+                                val periodicValue = Math.sin(flowOffset.toDouble() + i * 0.6).toFloat()
+                                val scaleMultiplier = (0.35f + (periodicValue + 1f) * 0.35f) * (1f + rmsRatio * 2.2f)
+                                val finalHeight = (baseHeight * scaleMultiplier).coerceIn(4.dp, 58.dp)
 
-                            val color = when {
-                                i in 3..5 -> MaterialTheme.colorScheme.primary
-                                i in 1..2 || i in 6..7 -> MaterialTheme.colorScheme.primary.copy(alpha = 0.8f)
-                                else -> MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)
+                                val gradColor = androidx.compose.ui.graphics.Brush.verticalGradient(
+                                    colors = listOf(
+                                        MaterialTheme.colorScheme.primary,
+                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)
+                                    )
+                                )
+
+                                Box(
+                                    modifier = Modifier
+                                        .width(5.dp)
+                                        .height(finalHeight)
+                                        .background(gradColor, RoundedCornerShape(50))
+                                )
                             }
-                            
-                            Box(
-                                modifier = Modifier
-                                    .width(4.dp)
-                                    .height(finalHeight)
-                                    .background(color, RoundedCornerShape(50))
-                            )
                         }
                     }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    Text(
+                        text = "声音振幅: ${(validatedRms + 2f).coerceIn(0f, 12f).times(10).toInt()}%  |  频率捕获中",
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
+                        fontWeight = FontWeight.Medium,
+                        letterSpacing = 0.5.sp
+                    )
                 }
 
-                Spacer(modifier = Modifier.height(24.dp))
+                Spacer(modifier = Modifier.height(28.dp))
 
                 // Stop action trigger
                 Button(

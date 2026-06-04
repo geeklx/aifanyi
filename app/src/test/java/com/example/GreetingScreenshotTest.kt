@@ -25,7 +25,7 @@ class GreetingScreenshotTest {
     composeTestRule.setContent { 
       MyApplicationTheme { 
         androidx.compose.material3.Text(
-          text = "AIfanyi Translation Dashboard (Screenshot Preview)",
+          text = "AI同声传译 Translation Dashboard (Screenshot Preview)",
           style = androidx.compose.material3.MaterialTheme.typography.titleMedium
         ) 
       } 
