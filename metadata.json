@@ -1,0 +1,6 @@
+{
+  "name": "AIfanyi",
+  "description": "AI-driven translation helper with contextual tone settings, bilingual review, and word breakdown powered by Gemini.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
